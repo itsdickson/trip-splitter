@@ -2,7 +2,7 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const { db } = require('../db');
 const { HttpError, requireAuth, wrap } = require('../middleware');
-const { createRateLimiter, envInt } = require('../rate-limit');
+const { createRateLimiter, envInt, clientIp } = require('../rate-limit');
 
 const router = express.Router();
 
@@ -12,19 +12,25 @@ const WINDOW_MS = 15 * 60 * 1000;
 const MAX_ATTEMPTS = 10;
 const THROTTLE_MSG = 'Too many attempts, try again later';
 
+// DEMO_MODE: groups demo from one IP, so defaults are much higher (the demo data is fake and resets anyway).
+const IS_DEMO = Boolean(process.env.DEMO_MODE);
+
 // Failed logins per IP + email. Swept periodically and capped in size (see rate-limit.js).
 const loginFailures = createRateLimiter({ windowMs: WINDOW_MS, max: MAX_ATTEMPTS });
-// Coarse per-IP cap on all login requests, so rotating emails can't dodge the per-email throttle or flood the map.
-// Override with LOGIN_IP_MAX if many users share one IP (office/NAT).
-const loginPerIp = createRateLimiter({
+// Failed logins per IP (any email), so rotating emails can't dodge the per-email throttle or flood the map.
+// Successful logins are NOT counted, so many users behind one NAT can log in freely.
+// Override with LOGIN_IP_MAX.
+const loginIpFailures = createRateLimiter({
   windowMs: WINDOW_MS,
-  max: envInt('LOGIN_IP_MAX', 100),
+  max: envInt('LOGIN_IP_MAX', IS_DEMO ? 1000 : 100),
   message: THROTTLE_MSG,
-}).middleware();
-// Signups per IP: bcrypt hashing is CPU heavy and accounts are cheap to spam. Override with REGISTER_MAX_PER_HOUR.
+});
+const loginIpGuard = loginIpFailures.guard();
+// Signups per IP (every request counts, so 400/409 probing is capped too): bcrypt hashing is CPU heavy and
+// accounts are cheap to spam. Override with REGISTER_MAX_PER_HOUR if many users share one IP.
 const registerPerIp = createRateLimiter({
   windowMs: 60 * 60 * 1000,
-  max: envInt('REGISTER_MAX_PER_HOUR', 20),
+  max: envInt('REGISTER_MAX_PER_HOUR', IS_DEMO ? 200 : 20),
   message: 'Too many sign-ups from this address, try again later',
 }).middleware();
 
@@ -67,7 +73,7 @@ router.post(
 
 router.post(
   '/login',
-  loginPerIp,
+  loginIpGuard,
   wrap(async (req, res, next) => {
     try {
       const email = String(req.body.email || '').trim().toLowerCase();
@@ -78,6 +84,7 @@ router.post(
       const ok = user && (await bcrypt.compare(password, user.password_hash));
       if (!ok) {
         loginFailures.hit(key);
+        loginIpFailures.hit(clientIp(req));
         throw new HttpError(401, 'Wrong email or password');
       }
       loginFailures.reset(key);

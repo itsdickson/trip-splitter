@@ -6,12 +6,26 @@ require('./db'); // creates schema on startup
 const { errorHandler } = require('./middleware');
 const { securityHeaders } = require('./security');
 
+// TRUST_PROXY: number of proxy hops to trust ("1"), "0"/"false" for none, or any value Express accepts
+// ("loopback", a CIDR list). "true" is mapped to 1, never to "trust everything" (X-Forwarded-For is spoofable).
+function parseTrustProxy(raw) {
+  const v = (raw || '').trim();
+  if (/^(|0|false|no|off)$/i.test(v)) return false;
+  if (/^(true|yes|on)$/i.test(v)) return 1;
+  if (/^\d+$/.test(v)) return Number(v);
+  return v;
+}
+const rawTrustProxy = (process.env.TRUST_PROXY || '').trim();
+// Rate limits and the login throttle key on req.ip. Behind a proxy without trust proxy, every client looks like one IP.
+// Make the choice explicit in production: 1 behind one reverse proxy, 0 if directly exposed.
+if (process.env.NODE_ENV === 'production' && rawTrustProxy === '') {
+  throw new Error('TRUST_PROXY must be set in production (1 behind one reverse proxy, 0 if directly exposed).');
+}
+
 const app = express();
 app.disable('x-powered-by');
-if (process.env.TRUST_PROXY) app.set('trust proxy', 1);
-else if (process.env.NODE_ENV === 'production') {
-  console.warn('TRUST_PROXY not set: behind a reverse proxy every client shares one IP, so rate limits apply to everyone at once.');
-}
+const trustProxy = parseTrustProxy(rawTrustProxy);
+if (trustProxy) app.set('trust proxy', trustProxy);
 app.use(securityHeaders()); // first, so it also covers the CORS preflight, API and static responses
 
 let secret = process.env.SESSION_SECRET;

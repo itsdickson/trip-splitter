@@ -1,8 +1,10 @@
 // End-to-end API check against a throwaway in-memory database. Run: npm run smoke
 process.env.DB_PATH = ':memory:';
 process.env.SESSION_SECRET = 'smoke';
+process.env.REGISTER_MAX_PER_HOUR = '8'; // the main flow below makes 5 /register calls; the limiter test uses the rest
 const assert = require('assert');
 const app = require('../server');
+const { createRateLimiter } = require('../rate-limit');
 
 const server = app.listen(0, async () => {
   const base = `http://127.0.0.1:${server.address().port}/api`;
@@ -23,6 +25,31 @@ const server = app.listen(0, async () => {
   }
 
   try {
+    // Unit check: maxKeys eviction, window expiry, sweep (injected clock).
+    const rl = createRateLimiter({ windowMs: 1000, max: 2, maxKeys: 3 });
+    rl.hit('a', 0); rl.hit('b', 0); rl.hit('c', 0);
+    assert.strictEqual(rl.size, 3);
+    rl.hit('d', 10); // over the cap: evicts the oldest ('a')
+    assert.strictEqual(rl.size, 3);
+    assert.strictEqual(rl.isLimited('a', 10), false, 'evicted key forgotten');
+    rl.hit('b', 10);
+    assert.strictEqual(rl.isLimited('b', 10), true, 'max reached');
+    assert.strictEqual(rl.isLimited('b', 1000), false, 'window expired');
+    rl.sweep(1005); // c (start 0) expired and removed; d (start 10) still live
+    assert.strictEqual(rl.size, 1, 'sweep removes expired entries');
+
+    // Security headers on a static page and on an API response.
+    for (const url of [base.replace(/\/api$/, '/'), `${base}/me`]) {
+      const r = await fetch(url);
+      await r.text();
+      const csp = r.headers.get('content-security-policy') || '';
+      assert.ok(csp.includes("frame-ancestors 'none'"), `frame-ancestors on ${url}`);
+      assert.ok(csp.includes("script-src 'self'") && !/script-src[^;]*unsafe-inline/.test(csp), `strict script-src on ${url}`);
+      assert.strictEqual(r.headers.get('x-frame-options'), 'DENY', `X-Frame-Options on ${url}`);
+      assert.strictEqual(r.headers.get('x-content-type-options'), 'nosniff', `nosniff on ${url}`);
+      assert.strictEqual(r.headers.get('referrer-policy'), 'no-referrer', `Referrer-Policy on ${url}`);
+    }
+
     const anon = client();
     assert.strictEqual((await anon('GET', '/trips')).status, 401, 'unauthenticated -> 401');
 
@@ -107,6 +134,19 @@ const server = app.listen(0, async () => {
 
     // CSRF-ish guard: non-JSON content type rejected
     assert.strictEqual((await a('POST', '/trips', { name: 'x' }, 'text/plain')).status, 415);
+
+    // Register rate limit: 5 used so far, limit is 8 -> 3 more reach the handler (400), the next is 429.
+    const badReg = () => fetch(`${base}/register`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'nope', name: 'x', password: 'x' }),
+    });
+    for (let i = 0; i < 3; i++) assert.strictEqual((await badReg()).status, 400, `register ${i + 6} still allowed`);
+    const limited = await badReg();
+    assert.strictEqual(limited.status, 429, 'register over the limit');
+    assert.ok(Number(limited.headers.get('retry-after')) > 0, 'Retry-After present');
+
+    // Login throttle: 1 failure was made earlier; 9 more reach 10, then the next attempt is blocked.
+    for (let i = 0; i < 9; i++) assert.strictEqual((await anon('POST', '/login', { email: 'a@x.com', password: 'wrong-pass' })).status, 401);
+    assert.strictEqual((await anon('POST', '/login', { email: 'a@x.com', password: 'wrong-pass' })).status, 429, 'login lockout');
 
     assert.strictEqual((await b('DELETE', `/trips/${trip.id}`)).status, 403, 'only owner deletes trip');
     assert.strictEqual((await a('DELETE', `/trips/${trip.id}`)).status, 200);

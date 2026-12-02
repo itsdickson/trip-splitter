@@ -1,5 +1,7 @@
 // Tiny in-memory fixed-window rate limiter. Dependency-free, single-process only (state is lost on
 // restart and not shared between instances).
+const clientIp = (req) => req.ip || 'unknown';
+
 function createRateLimiter({ windowMs, max, maxKeys = 10000, message = 'Too many requests, try again later' }) {
   const hits = new Map(); // key -> { start, count }. Insertion order == start order (see live/hit).
 
@@ -40,15 +42,31 @@ function createRateLimiter({ windowMs, max, maxKeys = 10000, message = 'Too many
   }
   setInterval(sweep, Math.min(windowMs, 60 * 1000)).unref(); // unref: never keeps the process alive
 
-  // Express middleware that counts every request, successful or not.
-  function middleware(keyFn = (req) => req.ip || 'unknown') {
+  const retryAfter = (key, now) => {
+    const rec = hits.get(key);
+    return rec ? Math.max(1, Math.ceil((rec.start + windowMs - now) / 1000)) : 1;
+  };
+  const reject = (res, key, now) => {
+    res.set('Retry-After', String(retryAfter(key, now)));
+    return res.status(429).json({ error: message });
+  };
+
+  // Express middleware that counts every request (successful or not) and rejects past max.
+  function middleware(keyFn = clientIp) {
     return (req, res, next) => {
+      const key = keyFn(req);
       const now = Date.now();
-      const rec = hit(keyFn(req), now);
-      if (rec.count > max) {
-        res.set('Retry-After', String(Math.max(1, Math.ceil((rec.start + windowMs - now) / 1000))));
-        return res.status(429).json({ error: message });
-      }
+      if (hit(key, now).count > max) return reject(res, key, now);
+      next();
+    };
+  }
+
+  // Rejects only if the key is already over the limit; it never counts. The caller records events with hit()
+  // (e.g. failures only).
+  function guard(keyFn = clientIp) {
+    return (req, res, next) => {
+      const key = keyFn(req);
+      if (isLimited(key)) return reject(res, key, Date.now());
       next();
     };
   }
@@ -59,6 +77,7 @@ function createRateLimiter({ windowMs, max, maxKeys = 10000, message = 'Too many
     reset,
     sweep,
     middleware,
+    guard,
     get size() {
       return hits.size;
     },
@@ -70,4 +89,4 @@ function envInt(name, fallback) {
   return Number.isFinite(n) && n > 0 ? n : fallback;
 }
 
-module.exports = { createRateLimiter, envInt };
+module.exports = { createRateLimiter, envInt, clientIp };
