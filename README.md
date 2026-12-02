@@ -10,7 +10,6 @@ Plain HTML/CSS/JS frontend, no build step.
 ## Run
 
 ```powershell
-cd trip-splitter
 npm install
 npm start          # http://localhost:3000
 ```
@@ -38,9 +37,27 @@ Never enable `DEMO_MODE` with real data: it publishes the demo credentials.
 | `DEMO_MODE` | In-memory DB seeded with fake accounts (see above) |
 | `NODE_ENV=production` | Makes the session cookie `secure` (needs HTTPS) |
 | `TRUST_PROXY` | Set when behind a reverse proxy |
+| `ALLOWED_ORIGIN` | Only when the frontend is hosted on another origin (e.g. GitHub Pages): that origin, scheme + host, no path. Enables CORS and cross-site cookies (`SameSite=None; Secure`). Leave unset for single-origin hosting. |
 
 Sessions are held in memory (fine for dev / single process). Use a persistent session
 store before deploying for real.
+
+## Hosting
+
+**Default: Render, single origin.** `render.yaml` deploys the Express app, which serves both `/api` and
+`public/`, so no CORS or extra config is needed. Create a Render Blueprint from this repo. It runs in
+`DEMO_MODE` (in-memory data, fake accounts, resets on restart; free instances sleep when idle, which also
+drops in-memory sessions). For real use, remove `DEMO_MODE`, attach a persistent disk and set `DB_PATH` to a
+path on it.
+
+**Opt-in: GitHub Pages frontend + separate API.** The Pages workflow is manual and will not deploy on push.
+Pages has no backend, so the API must be hosted elsewhere (e.g. Render):
+1. On the API server set `ALLOWED_ORIGIN` to the Pages origin, e.g. `https://<user>.github.io` (no path, no trailing slash).
+2. In the GitHub repo, go to Settings > Secrets and variables > Actions > Variables and add `API_BASE` = the API's https URL.
+3. Settings > Pages > Source: "GitHub Actions".
+4. Actions > "Deploy frontend to GitHub Pages (opt-in)" > Run workflow. It fails fast if `API_BASE` is missing or not https.
+
+Note: some browsers block third-party cookies, which can break login on the Pages setup. Single-origin Render avoids this.
 
 ## Notes
 
