@@ -33,14 +33,15 @@ Never enable `DEMO_MODE` with real data: it publishes the demo credentials.
 | Var | Purpose |
 |---|---|
 | `PORT` | Port (default 3000) |
-| `SESSION_SECRET` | Cookie signing secret. If unset a random one is used, so restarts log everyone out. |
+| `SESSION_SECRET` | Cookie signing secret. Required when `NODE_ENV=production` (startup fails without it). If unset elsewhere a random one is used, so cookies are invalidated on restart. |
 | `DB_PATH` | SQLite file path (default `data/app.db`) |
 | `DEMO_MODE` | In-memory DB seeded with fake accounts (see above) |
 | `NODE_ENV=production` | Makes the session cookie `secure` (needs HTTPS) |
 | `TRUST_PROXY` | Set when behind a reverse proxy |
 
-Sessions are held in memory (fine for dev / single process). Use a persistent session
-store before deploying for real.
+Sessions are stored in the same SQLite database as the app data (table `sessions`, expired rows
+purged periodically), so they survive restarts whenever the database does. In `DEMO_MODE` the
+database is in memory, so sessions reset with the data.
 
 ## Notes
 

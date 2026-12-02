@@ -56,6 +56,12 @@ CREATE TABLE IF NOT EXISTS expense_shares (
   share_cents INTEGER NOT NULL CHECK (share_cents >= 0),
   PRIMARY KEY (expense_id, user_id)
 );
+CREATE TABLE IF NOT EXISTS sessions (
+  sid TEXT PRIMARY KEY,
+  data TEXT NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
 `);
 
 // Run fn inside a transaction; roll back if it throws.

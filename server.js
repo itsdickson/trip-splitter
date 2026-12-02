@@ -2,7 +2,8 @@ const path = require('path');
 const crypto = require('crypto');
 const express = require('express');
 const session = require('express-session');
-require('./db'); // creates schema on startup
+const { db } = require('./db'); // creates schema on startup
+const SqliteStore = require('./sessionStore');
 const { errorHandler } = require('./middleware');
 
 const app = express();
@@ -11,8 +12,13 @@ if (process.env.TRUST_PROXY) app.set('trust proxy', 1);
 
 let secret = process.env.SESSION_SECRET;
 if (!secret) {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error(
+      'SESSION_SECRET must be set when NODE_ENV=production (sessions are signed with it and would be invalidated on every restart). Set it to a long random string.'
+    );
+  }
   secret = crypto.randomBytes(32).toString('hex');
-  console.warn('SESSION_SECRET not set: using a random one, so everyone is logged out on restart.');
+  console.warn('SESSION_SECRET not set: using a random one, so cookies are invalidated on every restart.');
 }
 
 // When the frontend lives on another origin (e.g. GitHub Pages), set ALLOWED_ORIGIN to that origin
@@ -39,6 +45,7 @@ app.use(express.json({ limit: '100kb' }));
 app.use(
   session({
     name: 'sid',
+    store: new SqliteStore(db),
     secret,
     resave: false,
     saveUninitialized: false,
