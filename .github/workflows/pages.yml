@@ -12,7 +12,7 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   deploy:
@@ -30,8 +30,9 @@ jobs:
             echo "::error title=API_BASE not set::Set the repository variable API_BASE (Settings > Secrets and variables > Actions > Variables) to your API's https URL, e.g. https://trip-splitter-demo.onrender.com. Without it the Pages site cannot log in. See README 'Hosting'."
             exit 1
           fi
-          if ! printf '%s' "$API_BASE" | grep -Eq '^https://[^/[:space:]]+(/[^[:space:]]*)?$'; then
-            echo "::error title=API_BASE invalid::API_BASE must be an https:// URL with no spaces (got: $API_BASE)."
+          re='^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$'
+          if ! [[ "$API_BASE" =~ $re ]]; then
+            echo "::error title=API_BASE invalid::API_BASE must be an origin only: https://host[:port] with an optional trailing slash. No path, query, fragment or user@ part. (The value is not echoed here on purpose.)"
             exit 1
           fi
       - name: Point the frontend at the API

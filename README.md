@@ -46,18 +46,22 @@ store before deploying for real.
 
 **Default: Render, single origin.** `render.yaml` deploys the Express app, which serves both `/api` and
 `public/`, so no CORS or extra config is needed. Create a Render Blueprint from this repo. It runs in
-`DEMO_MODE` (in-memory data, fake accounts, resets on restart; free instances sleep when idle, which also
-drops in-memory sessions). For real use, remove `DEMO_MODE`, attach a persistent disk and set `DB_PATH` to a
-path on it.
+`DEMO_MODE` (in-memory data and fake accounts; all data resets on every restart, and free instances sleep
+when idle). For real use, remove `DEMO_MODE`, attach a persistent disk and set `DB_PATH` to a path on it.
 
-**Opt-in: GitHub Pages frontend + separate API.** The Pages workflow is manual and will not deploy on push.
+**Opt-in: GitHub Pages frontend + separate API.** The Pages workflow is manual and does not deploy on push, so re-run it after every change to `public/` that you want live.
 Pages has no backend, so the API must be hosted elsewhere (e.g. Render):
 1. On the API server set `ALLOWED_ORIGIN` to the Pages origin, e.g. `https://<user>.github.io` (no path, no trailing slash).
 2. In the GitHub repo, go to Settings > Secrets and variables > Actions > Variables and add `API_BASE` = the API's https URL.
 3. Settings > Pages > Source: "GitHub Actions".
-4. Actions > "Deploy frontend to GitHub Pages (opt-in)" > Run workflow. It fails fast if `API_BASE` is missing or not https.
+4. Actions > "Deploy frontend to GitHub Pages (opt-in)" > Run workflow. It fails fast if `API_BASE` is missing or is not an https origin (no path: `https://my-api.onrender.com`, not `.../api`).
 
 Note: some browsers block third-party cookies, which can break login on the Pages setup. Single-origin Render avoids this.
+
+**Unpublishing an existing Pages site.** Merging the workflow change does not take down a site that is already
+live. To remove it, go to the repo's Settings > Pages (or Environments > `github-pages`) and unpublish or delete
+the deployment, then check that `https://<user>.github.io/trip-splitter/` returns 404 (the CDN can take a few
+minutes). The exact button names in the GitHub UI may differ.
 
 ## Notes
 
