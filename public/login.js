@@ -16,6 +16,30 @@
   $('tab-login').onclick = () => setMode('login');
   $('tab-register').onclick = () => setMode('register');
 
+  // Demo mode: the server lists fake accounts; show one-click login buttons.
+  fetch(App.apiBase + '/api/demo-accounts', { credentials: 'include' })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((d) => {
+      if (!d) return;
+      $('demo').hidden = false;
+      $('demo-btns').replaceChildren(
+        ...d.accounts.map((a) =>
+          App.h('button', {
+            type: 'button',
+            onclick: async () => {
+              try {
+                await api('POST', '/api/login', { email: a.email, password: d.password });
+                location.href = 'trips.html';
+              } catch (err) {
+                $('err').textContent = err.message;
+              }
+            },
+          }, a.name)
+        )
+      );
+    })
+    .catch(() => {});
+
   // Already logged in? Skip straight to the trips list.
   fetch(App.apiBase + '/api/me', { credentials: 'include' }).then((r) => { if (r.ok) location.href = 'trips.html'; });
 

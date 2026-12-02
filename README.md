@@ -17,6 +17,17 @@ npm start          # http://localhost:3000
 
 The SQLite database is created at `data/app.db` on first start (gitignored).
 
+## Demo mode (fake accounts, no real DB)
+
+```powershell
+$env:DEMO_MODE='1'; npm start
+```
+
+Uses an in-memory database seeded on startup with five fake users
+(`ann|ben|cat|dev|eli@demo.test`, password `demo1234`), two trips with expenses, and a pending
+invite for Eli. The login page shows one-click buttons. Everything resets on restart.
+Never enable `DEMO_MODE` with real data: it publishes the demo credentials.
+
 ## Config (env vars)
 
 | Var | Purpose |
@@ -24,6 +35,7 @@ The SQLite database is created at `data/app.db` on first start (gitignored).
 | `PORT` | Port (default 3000) |
 | `SESSION_SECRET` | Cookie signing secret. If unset a random one is used, so restarts log everyone out. |
 | `DB_PATH` | SQLite file path (default `data/app.db`) |
+| `DEMO_MODE` | In-memory DB seeded with fake accounts (see above) |
 | `NODE_ENV=production` | Makes the session cookie `secure` (needs HTTPS) |
 | `TRUST_PROXY` | Set when behind a reverse proxy |
 

@@ -63,6 +63,13 @@ app.use('/api', (req, res, next) => {
   next();
 });
 
+if (process.env.DEMO_MODE) {
+  const { seedDemo, DEMO_USERS, DEMO_PASSWORD } = require('./seed');
+  seedDemo();
+  // Public on purpose: lets the login page offer one-click demo logins. Never enable DEMO_MODE with real data.
+  app.get('/api/demo-accounts', (req, res) => res.json({ password: DEMO_PASSWORD, accounts: DEMO_USERS }));
+}
+
 app.use('/api', require('./routes/auth'));
 app.use('/api', require('./routes/trips'));
 app.use('/api', require('./routes/expenses'));

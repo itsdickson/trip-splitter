@@ -3,7 +3,9 @@ const fs = require('fs');
 const path = require('path');
 const { DatabaseSync } = require('node:sqlite');
 
-const dbPath = process.env.DB_PATH || path.join(__dirname, 'data', 'app.db');
+// DEMO_MODE keeps everything in memory (reseeded on each start) unless DB_PATH is set explicitly.
+const dbPath =
+  process.env.DB_PATH || (process.env.DEMO_MODE ? ':memory:' : path.join(__dirname, 'data', 'app.db'));
 if (dbPath !== ':memory:') fs.mkdirSync(path.dirname(dbPath), { recursive: true });
 
 const db = new DatabaseSync(dbPath);

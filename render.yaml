@@ -1,14 +1,16 @@
-# Render blueprint: serves the API and the frontend from one origin (no CORS / third-party cookie issues).
+# Render blueprint (DEMO): serves the API and the frontend from one origin.
+# DEMO_MODE uses an in-memory database seeded with fake accounts/trips/expenses, so no disk is needed
+# and the free plan works. All data resets on every restart (free instances also sleep when idle).
+# For real use: remove DEMO_MODE, add a persistent disk (paid plan) and set DB_PATH to a path on it.
 # Only set ALLOWED_ORIGIN if you host the frontend somewhere else (e.g. GitHub Pages).
-# NOTE: a persistent disk needs a paid instance type; on the free tier the SQLite file is wiped on redeploy/restart.
 services:
   - type: web
-    name: trip-splitter-api
+    name: trip-splitter-demo
     runtime: node
-    plan: starter
+    plan: free
     buildCommand: npm install
     startCommand: npm start
-    healthCheckPath: /api/me
+    healthCheckPath: /api/demo-accounts
     envVars:
       - key: NODE_VERSION
         value: 24
@@ -16,11 +18,7 @@ services:
         value: production
       - key: TRUST_PROXY
         value: "1"
+      - key: DEMO_MODE
+        value: "1"
       - key: SESSION_SECRET
         generateValue: true
-      - key: DB_PATH
-        value: /var/data/app.db
-    disk:
-      name: data
-      mountPath: /var/data
-      sizeGB: 1
