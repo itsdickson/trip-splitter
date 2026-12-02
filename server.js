@@ -4,10 +4,15 @@ const express = require('express');
 const session = require('express-session');
 require('./db'); // creates schema on startup
 const { errorHandler } = require('./middleware');
+const { securityHeaders } = require('./security');
 
 const app = express();
 app.disable('x-powered-by');
 if (process.env.TRUST_PROXY) app.set('trust proxy', 1);
+else if (process.env.NODE_ENV === 'production') {
+  console.warn('TRUST_PROXY not set: behind a reverse proxy every client shares one IP, so rate limits apply to everyone at once.');
+}
+app.use(securityHeaders()); // first, so it also covers the CORS preflight, API and static responses
 
 let secret = process.env.SESSION_SECRET;
 if (!secret) {

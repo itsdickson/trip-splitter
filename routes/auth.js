@@ -2,28 +2,31 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const { db } = require('../db');
 const { HttpError, requireAuth, wrap } = require('../middleware');
+const { createRateLimiter, envInt } = require('../rate-limit');
 
 const router = express.Router();
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-// Very small in-memory throttle for login attempts (per IP + email).
-const attempts = new Map();
 const WINDOW_MS = 15 * 60 * 1000;
 const MAX_ATTEMPTS = 10;
-function throttled(key) {
-  const now = Date.now();
-  const rec = attempts.get(key);
-  if (!rec || now - rec.start > WINDOW_MS) {
-    attempts.set(key, { start: now, count: 0 });
-    return false;
-  }
-  return rec.count >= MAX_ATTEMPTS;
-}
-function noteFailure(key) {
-  const rec = attempts.get(key);
-  if (rec) rec.count += 1;
-}
+const THROTTLE_MSG = 'Too many attempts, try again later';
+
+// Failed logins per IP + email. Swept periodically and capped in size (see rate-limit.js).
+const loginFailures = createRateLimiter({ windowMs: WINDOW_MS, max: MAX_ATTEMPTS });
+// Coarse per-IP cap on all login requests, so rotating emails can't dodge the per-email throttle or flood the map.
+// Override with LOGIN_IP_MAX if many users share one IP (office/NAT).
+const loginPerIp = createRateLimiter({
+  windowMs: WINDOW_MS,
+  max: envInt('LOGIN_IP_MAX', 100),
+  message: THROTTLE_MSG,
+}).middleware();
+// Signups per IP: bcrypt hashing is CPU heavy and accounts are cheap to spam. Override with REGISTER_MAX_PER_HOUR.
+const registerPerIp = createRateLimiter({
+  windowMs: 60 * 60 * 1000,
+  max: envInt('REGISTER_MAX_PER_HOUR', 20),
+  message: 'Too many sign-ups from this address, try again later',
+}).middleware();
 
 function startSession(req, userId) {
   return new Promise((resolve, reject) => {
@@ -37,6 +40,7 @@ function startSession(req, userId) {
 
 router.post(
   '/register',
+  registerPerIp,
   wrap(async (req, res, next) => {
     try {
       const email = String(req.body.email || '').trim().toLowerCase();
@@ -63,19 +67,20 @@ router.post(
 
 router.post(
   '/login',
+  loginPerIp,
   wrap(async (req, res, next) => {
     try {
       const email = String(req.body.email || '').trim().toLowerCase();
       const password = String(req.body.password || '');
       const key = `${req.ip}|${email}`;
-      if (throttled(key)) throw new HttpError(429, 'Too many attempts, try again later');
+      if (loginFailures.isLimited(key)) throw new HttpError(429, THROTTLE_MSG);
       const user = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
       const ok = user && (await bcrypt.compare(password, user.password_hash));
       if (!ok) {
-        noteFailure(key);
+        loginFailures.hit(key);
         throw new HttpError(401, 'Wrong email or password');
       }
-      attempts.delete(key);
+      loginFailures.reset(key);
       await startSession(req, user.id);
       res.json({ id: user.id, email: user.email, name: user.name });
     } catch (e) {
