@@ -1,8 +1,8 @@
-name: Deploy frontend to GitHub Pages
+name: Deploy frontend to GitHub Pages (opt-in)
 
+# Manual only. The default deployment is Render (API + frontend on one origin, see README "Hosting").
+# Run this only after setting the repo variable API_BASE and the server's ALLOWED_ORIGIN.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -12,7 +12,7 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   deploy:
@@ -22,11 +22,24 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - name: Validate API_BASE
+        env:
+          API_BASE: ${{ vars.API_BASE }}
+        run: |
+          if [ -z "$API_BASE" ]; then
+            echo "::error title=API_BASE not set::Set the repository variable API_BASE (Settings > Secrets and variables > Actions > Variables) to your API's https URL, e.g. https://trip-splitter-demo.onrender.com. Without it the Pages site cannot log in. See README 'Hosting'."
+            exit 1
+          fi
+          re='^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$'
+          if ! [[ "$API_BASE" =~ $re ]]; then
+            echo "::error title=API_BASE invalid::API_BASE must be an origin only: https://host[:port] with an optional trailing slash. No path, query, fragment or user@ part. (The value is not echoed here on purpose.)"
+            exit 1
+          fi
       - name: Point the frontend at the API
         env:
           API_BASE: ${{ vars.API_BASE }}
         run: |
-          printf "window.APP_CONFIG = { API_BASE: %s };\n" "$(node -e 'console.log(JSON.stringify(process.env.API_BASE || ""))')" > public/config.js
+          printf "window.APP_CONFIG = { API_BASE: %s };\n" "$(node -e 'console.log(JSON.stringify(process.env.API_BASE))')" > public/config.js
           cat public/config.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
