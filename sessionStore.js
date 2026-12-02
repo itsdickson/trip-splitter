@@ -1,12 +1,20 @@
 // SQLite-backed express-session store (built-in node:sqlite, no extra dependencies).
+// Rows are keyed by SHA-256(sid) so a leaked DB/backup does not expose live session ids.
+// Single-instance only: see README ("Sessions").
+const crypto = require('crypto');
 const session = require('express-session');
 
-const DEFAULT_TTL_MS = 24 * 60 * 60 * 1000; // used only if a session cookie has no expiry
 const PURGE_EVERY_MS = 15 * 60 * 1000;
 
 class SqliteStore extends session.Store {
-  constructor(db, { purgeEveryMs = PURGE_EVERY_MS } = {}) {
+  // ttlMs MUST match the session cookie maxAge (server.js passes the same constant). It is only
+  // used when a session has no cookie.expires.
+  constructor(db, { ttlMs, purgeEveryMs = PURGE_EVERY_MS } = {}) {
     super();
+    if (!Number.isFinite(ttlMs) || ttlMs <= 0) {
+      throw new Error('SqliteStore requires a positive ttlMs (use the session cookie maxAge)');
+    }
+    this.ttlMs = ttlMs;
     this.q = {
       get: db.prepare('SELECT data FROM sessions WHERE sid = ? AND expires_at > ?'),
       set: db.prepare(
@@ -22,10 +30,14 @@ class SqliteStore extends session.Store {
     this.timer.unref(); // never keep the process (or the smoke test) alive
   }
 
-  static expiryOf(sess) {
+  static key(sid) {
+    return crypto.createHash('sha256').update(String(sid)).digest('hex');
+  }
+
+  expiryOf(sess) {
     const exp = sess && sess.cookie && sess.cookie.expires;
     const t = exp ? new Date(exp).getTime() : NaN;
-    return Number.isFinite(t) ? t : Date.now() + DEFAULT_TTL_MS;
+    return Number.isFinite(t) ? t : Date.now() + this.ttlMs;
   }
 
   purge() {
@@ -37,15 +49,16 @@ class SqliteStore extends session.Store {
   }
 
   get(sid, cb) {
+    const key = SqliteStore.key(sid);
     let sess = null;
     let err = null;
     try {
-      const row = this.q.get.get(sid, Date.now());
+      const row = this.q.get.get(key, Date.now());
       if (row) {
         try {
           sess = JSON.parse(row.data);
         } catch (e) {
-          this.q.destroy.run(sid); // corrupt row: drop it and treat as no session
+          this.q.destroy.run(key); // corrupt row: drop it and treat as no session
         }
       }
     } catch (e) {
@@ -57,7 +70,7 @@ class SqliteStore extends session.Store {
   set(sid, sess, cb) {
     let err = null;
     try {
-      this.q.set.run(sid, JSON.stringify(sess), SqliteStore.expiryOf(sess));
+      this.q.set.run(SqliteStore.key(sid), JSON.stringify(sess), this.expiryOf(sess));
     } catch (e) {
       err = e;
     }
@@ -67,7 +80,7 @@ class SqliteStore extends session.Store {
   touch(sid, sess, cb) {
     let err = null;
     try {
-      this.q.touch.run(SqliteStore.expiryOf(sess), sid);
+      this.q.touch.run(this.expiryOf(sess), SqliteStore.key(sid));
     } catch (e) {
       err = e;
     }
@@ -77,7 +90,7 @@ class SqliteStore extends session.Store {
   destroy(sid, cb) {
     let err = null;
     try {
-      this.q.destroy.run(sid);
+      this.q.destroy.run(SqliteStore.key(sid));
     } catch (e) {
       err = e;
     }

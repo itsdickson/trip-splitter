@@ -2,13 +2,16 @@ const path = require('path');
 const crypto = require('crypto');
 const express = require('express');
 const session = require('express-session');
-const { db } = require('./db'); // creates schema on startup
+const { db, dbPath } = require('./db'); // creates schema on startup
 const SqliteStore = require('./sessionStore');
 const { errorHandler } = require('./middleware');
 
 const app = express();
 app.disable('x-powered-by');
 if (process.env.TRUST_PROXY) app.set('trust proxy', 1);
+
+// Single source of truth for session lifetime: the cookie maxAge and the store's fallback TTL.
+const SESSION_MAX_AGE_MS = 1000 * 60 * 60 * 24 * 7;
 
 let secret = process.env.SESSION_SECRET;
 if (!secret) {
@@ -18,7 +21,16 @@ if (!secret) {
     );
   }
   secret = crypto.randomBytes(32).toString('hex');
-  console.warn('SESSION_SECRET not set: using a random one, so cookies are invalidated on every restart.');
+  if (dbPath !== ':memory:') {
+    // Sessions persist in the file DB, but the random secret will not: after a restart every old
+    // cookie fails signature checks and its row sits unreachable until it expires.
+    console.error(
+      `WARNING: SESSION_SECRET is not set but sessions are stored in ${dbPath}. ` +
+        'A random secret is used, so everyone is logged out on every restart. Set SESSION_SECRET.'
+    );
+  } else {
+    console.warn('SESSION_SECRET not set: using a random one (in-memory DB, so sessions reset on restart anyway).');
+  }
 }
 
 // When the frontend lives on another origin (e.g. GitHub Pages), set ALLOWED_ORIGIN to that origin
@@ -45,7 +57,7 @@ app.use(express.json({ limit: '100kb' }));
 app.use(
   session({
     name: 'sid',
-    store: new SqliteStore(db),
+    store: new SqliteStore(db, { ttlMs: SESSION_MAX_AGE_MS }),
     secret,
     resave: false,
     saveUninitialized: false,
@@ -56,7 +68,7 @@ app.use(
       // below stop other sites from making state-changing calls with the cookie.
       sameSite: crossSite ? 'none' : 'lax',
       secure: crossSite || process.env.NODE_ENV === 'production',
-      maxAge: 1000 * 60 * 60 * 24 * 7,
+      maxAge: SESSION_MAX_AGE_MS,
     },
   })
 );

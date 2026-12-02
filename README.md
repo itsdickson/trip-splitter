@@ -33,15 +33,21 @@ Never enable `DEMO_MODE` with real data: it publishes the demo credentials.
 | Var | Purpose |
 |---|---|
 | `PORT` | Port (default 3000) |
-| `SESSION_SECRET` | Cookie signing secret. Required when `NODE_ENV=production` (startup fails without it). If unset elsewhere a random one is used, so cookies are invalidated on restart. |
+| `SESSION_SECRET` | Cookie signing secret. Required when `NODE_ENV=production` (startup fails without it). If unset elsewhere a random one is used, so cookies are invalidated on restart; with a file DB a loud warning is logged, because every restart then orphans stored sessions. |
 | `DB_PATH` | SQLite file path (default `data/app.db`) |
 | `DEMO_MODE` | In-memory DB seeded with fake accounts (see above) |
 | `NODE_ENV=production` | Makes the session cookie `secure` (needs HTTPS) |
 | `TRUST_PROXY` | Set when behind a reverse proxy |
 
-Sessions are stored in the same SQLite database as the app data (table `sessions`, expired rows
-purged periodically), so they survive restarts whenever the database does. In `DEMO_MODE` the
-database is in memory, so sessions reset with the data.
+Sessions are stored in the same SQLite database as the app data (table `sessions`, keyed by a
+SHA-256 of the session id, expired rows purged every 15 minutes), so they survive restarts
+whenever the database does and `SESSION_SECRET` stays the same. In `DEMO_MODE` the database is in
+memory, so sessions reset with the data.
+
+**Single instance only.** Both the data and the sessions live in one SQLite file. Do not run
+several app instances against the same file (for example on a shared disk): concurrent SQLite
+writes across hosts are unsafe. To scale out, move to a networked database and a shared session
+store such as Redis.
 
 ## Notes
 

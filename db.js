@@ -56,6 +56,9 @@ CREATE TABLE IF NOT EXISTS expense_shares (
   share_cents INTEGER NOT NULL CHECK (share_cents >= 0),
   PRIMARY KEY (expense_id, user_id)
 );
+-- Session store (see sessionStore.js). Single-instance only: SQLite on a shared disk across
+-- several app instances is unsafe for concurrent writes. Use a networked store (e.g. Redis)
+-- if you scale out.
 CREATE TABLE IF NOT EXISTS sessions (
   sid TEXT PRIMARY KEY,
   data TEXT NOT NULL,
@@ -77,4 +80,4 @@ function tx(fn) {
   }
 }
 
-module.exports = { db, tx };
+module.exports = { db, tx, dbPath };
