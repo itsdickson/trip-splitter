@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Trip Splitter - Log in</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="auth">
+    <h1>Trip Splitter</h1>
+    <p class="muted">Plan trips with friends and keep track of who owes what.</p>
+    <div class="card">
+      <div class="tabs" role="tablist">
+        <button type="button" id="tab-login" role="tab" aria-selected="true">Log in</button>
+        <button type="button" id="tab-register" role="tab" aria-selected="false">Sign up</button>
+      </div>
+      <form id="form" class="stack" novalidate>
+        <div id="name-wrap" hidden>
+          <label for="name">Name</label>
+          <input id="name" type="text" autocomplete="name" maxlength="60">
+        </div>
+        <div>
+          <label for="email">Email</label>
+          <input id="email" type="email" autocomplete="email" required>
+        </div>
+        <div>
+          <label for="password">Password</label>
+          <input id="password" type="password" autocomplete="current-password" required>
+          <div class="muted" id="pw-hint" hidden>At least 8 characters.</div>
+        </div>
+        <div class="error" id="err" role="alert"></div>
+        <button class="primary" id="submit" type="submit">Log in</button>
+      </form>
+    </div>
+  </div>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+  <script src="login.js"></script>
+</body>
+</html>

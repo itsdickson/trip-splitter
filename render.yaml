@@ -1,0 +1,28 @@
+# Render blueprint for the API. The frontend is on GitHub Pages.
+# Set ALLOWED_ORIGIN to your Pages origin (e.g. https://<user>.github.io) in the Render dashboard.
+# NOTE: a persistent disk needs a paid instance type; on the free tier the SQLite file is wiped on redeploy/restart.
+services:
+  - type: web
+    name: trip-splitter-api
+    runtime: node
+    plan: starter
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/me
+    envVars:
+      - key: NODE_VERSION
+        value: 24
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: "1"
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: DB_PATH
+        value: /var/data/app.db
+      - key: ALLOWED_ORIGIN
+        sync: false
+    disk:
+      name: data
+      mountPath: /var/data
+      sizeGB: 1

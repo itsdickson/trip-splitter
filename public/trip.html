@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Trip Splitter - Trip</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="bar" id="bar"></header>
+  <main>
+    <p><a href="trips.html">&larr; All trips</a></p>
+    <div class="row between">
+      <div>
+        <h1 id="trip-name" style="margin-bottom:0"></h1>
+        <div class="muted" id="trip-dest"></div>
+      </div>
+      <div class="row" id="trip-actions"></div>
+    </div>
+
+    <section class="card" style="margin-top:16px">
+      <h2>Members</h2>
+      <ul class="plain" id="members"></ul>
+      <form id="invite-form" class="row" style="margin-top:12px" novalidate>
+        <input id="invite-email" type="email" placeholder="Invite by email (must have an account)" style="flex:1 1 220px; width:auto" aria-label="Email to invite">
+        <button type="submit">Invite</button>
+      </form>
+      <div class="error" id="invite-msg" role="status"></div>
+    </section>
+
+    <section class="card">
+      <div class="row between">
+        <h2 style="margin:0">Expenses</h2>
+        <button class="primary" id="add-expense">Add expense</button>
+      </div>
+      <ul class="plain" id="expenses" style="margin-top:8px"></ul>
+      <p class="muted" id="no-expenses" hidden>No expenses yet.</p>
+    </section>
+
+    <section class="card">
+      <h2>Balances</h2>
+      <ul class="plain" id="balances"></ul>
+      <h2 style="margin-top:16px">Settle up</h2>
+      <ul class="plain" id="settlements"></ul>
+      <p class="muted" id="all-settled" hidden>Everyone is square.</p>
+    </section>
+  </main>
+
+  <dialog id="dlg">
+    <form id="expense-form" class="stack" novalidate>
+      <h2 id="dlg-title">Add expense</h2>
+      <div><label for="e-desc">Description</label><input id="e-desc" type="text" maxlength="120" required></div>
+      <div class="row">
+        <div style="flex:1 1 120px"><label for="e-amount">Total amount</label><input id="e-amount" type="number" step="0.01" min="0.01" inputmode="decimal" required></div>
+        <div style="flex:1 1 160px"><label for="e-payer">Paid by</label><select id="e-payer"></select></div>
+      </div>
+      <div>
+        <label>Split</label>
+        <div class="row" role="radiogroup" aria-label="Split mode">
+          <label style="display:flex;gap:6px;align-items:center;margin:0"><input type="radio" name="mode" value="equal" checked> Equally</label>
+          <label style="display:flex;gap:6px;align-items:center;margin:0"><input type="radio" name="mode" value="custom"> Custom amounts</label>
+        </div>
+      </div>
+      <div id="split-rows"></div>
+      <div class="muted" id="split-hint"></div>
+      <div class="error" id="e-err" role="alert"></div>
+      <div class="row" style="justify-content:flex-end">
+        <button type="button" id="e-cancel">Cancel</button>
+        <button type="submit" class="primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+  <script src="trip.js"></script>
+</body>
+</html>

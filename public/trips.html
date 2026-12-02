@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Trip Splitter - My trips</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="bar" id="bar"></header>
+  <main>
+    <h1>My trips</h1>
+
+    <section class="card" id="invites-card" hidden>
+      <h2>Invitations</h2>
+      <ul class="plain" id="invites"></ul>
+    </section>
+
+    <section class="card">
+      <h2>New trip</h2>
+      <form id="new-trip" class="row" novalidate>
+        <div style="flex:2 1 200px"><label for="t-name">Trip name</label><input id="t-name" type="text" maxlength="80" required></div>
+        <div style="flex:2 1 200px"><label for="t-dest">Destination (optional)</label><input id="t-dest" type="text" maxlength="80"></div>
+        <button class="primary" type="submit" style="align-self:flex-end">Create</button>
+      </form>
+      <div class="error" id="new-err" role="alert"></div>
+    </section>
+
+    <section class="card">
+      <ul class="plain" id="trips"></ul>
+      <p class="muted" id="no-trips" hidden>No trips yet. Create one above or accept an invitation.</p>
+    </section>
+  </main>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+  <script src="trips.js"></script>
+</body>
+</html>
